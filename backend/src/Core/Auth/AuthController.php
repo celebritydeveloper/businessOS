@@ -33,9 +33,11 @@ final class AuthController {
 
     public function register(Request $request, Response $response): Response {
         $ip = $this->clientIp($request);
-        if ($this->rateLimiter->isLocked("reg:{$ip}")) {
-            return JsonResponder::error($response, 'Too many signup attempts. Try again later.', 'RATE_LIMITED', 429);
+        $regRateKey = 'register:' . hash('sha256', $ip);
+        if ($this->rateLimiter->isLocked($regRateKey)) {
+            return JsonResponder::error($response, 'Too many registration attempts from this network. Try again in 15 minutes.', 'RATE_LIMITED', 429);
         }
+        $this->rateLimiter->hit($regRateKey, 10, 900, 900);
 
         $body = (array) $request->getParsedBody();
         $ownerName = trim((string) ($body['owner_name'] ?? ''));
@@ -171,6 +173,15 @@ final class AuthController {
     public function resendVerification(Request $request, Response $response): Response {
         $body = (array) $request->getParsedBody();
         $email = strtolower(trim((string) ($body['email'] ?? '')));
+        
+        $ip = $this->clientIp($request);
+        $otpRateKey = 'resend_otp:' . hash('sha256', "{$email}|{$ip}");
+        if ($this->rateLimiter->isLocked($otpRateKey)) {
+            return JsonResponder::error($response, 'Please wait a few minutes before requesting another verification code.', 'RATE_LIMITED', 429);
+        }
+        $this->rateLimiter->hit($otpRateKey, 3, 600, 600);
+
+        
 
         if ($this->rateLimiter->isLocked("resend:{$email}")) {
             return JsonResponder::error($response, 'Please wait before requesting another code.', 'RATE_LIMITED', 429);

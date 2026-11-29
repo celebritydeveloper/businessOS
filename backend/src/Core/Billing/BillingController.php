@@ -134,7 +134,8 @@ final class BillingController {
     }
 
 
-    public function verifyCallback(Request $request, Response $response): Response  {
+    public function verifyCallback(Request $request, Response $response): Response
+    {
         $params = $request->getQueryParams();
         $reference = trim((string) ($params['reference'] ?? $params['tx_ref'] ?? ''));
 
@@ -150,7 +151,6 @@ final class BillingController {
             return JsonResponder::error($response, 'Transaction reference not found.', 'NOT_FOUND', 404);
         }
 
-        // Idempotent guard: already verified
         if ($tx['status'] === 'success') {
             return JsonResponder::success($response, ['verified' => true, 'status' => 'success']);
         }
@@ -160,12 +160,13 @@ final class BillingController {
         $result = $gateway->verify($reference);
 
         $rawJson = json_encode($result['raw_payload'] ?? []);
+        $verifiedAmount = round((float) ($result['amount'] ?? $tx['amount']), 2);
 
-        if (empty($result['verified'])) {
+        if (empty($result['verified']) || ($verifiedAmount + 0.01) < (float) $tx['amount']) {
             $this->pdo->prepare("
                 UPDATE payment_transactions
                 SET status = 'failed', raw_payload_json = :raw
-                WHERE id = :id
+                WHERE id = :id AND status <> 'success'
             ")->execute([':raw' => $rawJson, ':id' => $tx['id']]);
 
             return JsonResponder::success($response, ['verified' => false, 'status' => 'failed']);
@@ -179,6 +180,13 @@ final class BillingController {
 
         $this->pdo->beginTransaction();
         try {
+            $lockStmt = $this->pdo->prepare("SELECT status FROM payment_transactions WHERE id = :id FOR UPDATE");
+            $lockStmt->execute([':id' => $tx['id']]);
+            if (($lockStmt->fetchColumn() ?: '') === 'success') {
+                $this->pdo->commit();
+                return JsonResponder::success($response, ['verified' => true, 'status' => 'success']);
+            }
+
             $this->pdo->prepare("
                 UPDATE payment_transactions
                 SET status = 'success', raw_payload_json = :raw, verified_at = UTC_TIMESTAMP()
@@ -214,6 +222,7 @@ final class BillingController {
     }
 
 
+
     public function handleWebhook(Request $request, Response $response, array $args): Response  {
         $gatewayName = strtolower((string) ($args['gateway'] ?? ''));
         if (!in_array($gatewayName, ['paystack', 'flutterwave'], true)) {
@@ -237,11 +246,19 @@ final class BillingController {
             $tx = $txStmt->fetch();
 
             if ($tx && $tx['status'] !== 'success') {
+                $paidAmount = $gatewayName === 'paystack'
+                    ? round(((float) ($payload['data']['amount'] ?? 0)) / 100, 2)
+                    : round((float) ($payload['data']['amount'] ?? 0), 2);
+                $paidCurrency = strtoupper((string) ($payload['data']['currency'] ?? 'NGN'));
+
+                if ($paidCurrency !== strtoupper((string) ($tx['currency'] ?? 'NGN')) || ($paidAmount + 0.01) < (float) $tx['amount']) {
+                    return JsonResponder::error($response, 'Webhook amount or currency mismatch.', 'AMOUNT_MISMATCH', 422);
+                }
+
                 $gatewayTxId = (string) ($payload['data']['id'] ?? '');
                 $this->activatePaidTransaction($tx, $gatewayTxId, $payload);
             }
         }
-
         return JsonResponder::success($response, ['received' => true]);
     }
 

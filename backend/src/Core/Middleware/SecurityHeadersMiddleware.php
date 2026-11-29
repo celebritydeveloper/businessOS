@@ -9,10 +9,8 @@ use Psr\Http\Message\ServerRequestInterface as Request;
 use Psr\Http\Server\MiddlewareInterface;
 use Psr\Http\Server\RequestHandlerInterface as Handler;
 
-final class SecurityHeadersMiddleware implements MiddlewareInterface
-{
-    public function process(Request $request, Handler $handler): Response
-    {
+final class SecurityHeadersMiddleware implements MiddlewareInterface {
+    public function process(Request $request, Handler $handler): Response {
         $response = $handler->handle($request);
 
         return $response

@@ -70,13 +70,14 @@ final class FlutterwaveGateway implements PaymentGatewayInterface {
     }
 
     public function isValidWebhook(string $rawBody, array $headers): bool {
-        $expectedHash = (string) ($_ENV['FLUTTERWAVE_WEBHOOK_HASH'] ?? '');
-        if ($expectedHash === '') {
+        $secretHash = trim((string) ($_ENV['FLUTTERWAVE_WEBHOOK_HASH'] ?? getenv('FLUTTERWAVE_WEBHOOK_HASH') ?: ''));
+        $verifHash = trim((string) ($headers['verif-hash'] ?? ''));
+        if ($secretHash === '' || $verifHash === '' || $rawBody === '') {
             return false;
         }
-        $signature = (string) ($headers['verif-hash'] ?? $headers['Verif-Hash'] ?? '');
-        return $signature !== '' && hash_equals($expectedHash, $signature);
+        return hash_equals($secretHash, $verifHash);
     }
+
 
     private function request(string $method, string $path, ?array $body = null): array {
         $ch = curl_init(self::API_BASE . $path);

@@ -46,15 +46,18 @@ final class PaystackGateway implements PaymentGatewayInterface {
             'raw'        => $res,
         ];
     }
+    
 
     public function isValidWebhook(string $rawBody, array $headers): bool {
-        $sig = $headers['x-paystack-signature'] ?? '';
-        if ($sig === '' || $this->secretKey === '') {
+        $secret = trim((string) ($_ENV['PAYSTACK_SECRET_KEY'] ?? getenv('PAYSTACK_SECRET_KEY') ?: ''));
+        $signature = trim((string) ($headers['x-paystack-signature'] ?? ''));
+        if ($secret === '' || $signature === '' || $rawBody === '') {
             return false;
         }
-        $computed = hash_hmac('sha512', $rawBody, $this->secretKey);
-        return hash_equals($computed, $sig);
+        $computed = hash_hmac('sha512', $rawBody, $secret);
+        return hash_equals($computed, $signature);
     }
+
 
     private function request(string $method, string $url, ?string $body = null): array {
         $ch = curl_init($url);

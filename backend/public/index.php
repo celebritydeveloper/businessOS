@@ -43,17 +43,18 @@ use Psr\Http\Message\ServerRequestInterface as Request;
 use Slim\Factory\AppFactory;
 use Slim\Psr7\Response as SlimResponse;
 use Slim\Routing\RouteCollectorProxy;
+use App\Core\Security\EnvGuard;
 
 $dotenv = Dotenv::createImmutable(__DIR__ . '/..');
 $dotenv->safeLoad();
-
+EnvGuard::validateProductionEnvironment();
 
 $allowedOrigins = array_filter(array_map('trim', explode(',', (string) ($_ENV['CORS_ALLOWED_ORIGINS'] ?? getenv('CORS_ALLOWED_ORIGINS') ?: 'http://localhost:5173, , http://127.0.0.1:5173'))));
 $origin = $_SERVER['HTTP_ORIGIN'] ?? '';
 if ($origin !== '' && in_array($origin, $allowedOrigins, true)) {
     header("Access-Control-Allow-Origin: {$origin}");
     header('Access-Control-Allow-Credentials: true');
-    header('Access-Control-Allow-Headers: Content-Type, Authorization, X-Device-ID, X-Device-Name, X-Request-Nonce, X-Timestamp');
+    header('Access-Control-Allow-Headers: Content-Type, Authorization, X-Device-ID, X-Device-Name, X-Terminal-Token, X-Idempotency-Key, X-Request-Nonce, X-Timestamp');
     header('Access-Control-Allow-Methods: GET, POST, PUT, PATCH, DELETE, OPTIONS');
 }
 if (($_SERVER['REQUEST_METHOD'] ?? '') === 'OPTIONS') {
@@ -71,13 +72,13 @@ $app->addRoutingMiddleware();
 $app->add(SecurityHeadersMiddleware::class);
 
 $debug = ($_ENV['APP_DEBUG'] ?? 'false') === 'true';
-$errorMiddleware = $app->addErrorMiddleware($debug, true, true);
+$isProd = strtolower((string) ($_ENV['APP_ENV'] ?? 'local')) === 'production';
+$errorMiddleware = $app->addErrorMiddleware(!$isProd, true, true);
 $errorMiddleware->setDefaultErrorHandler(function (Request $request, Throwable $e, bool $displayErrorDetails): Response {
     error_log('[API Error] ' . $e->getMessage() . ' in ' . $e->getFile() . ':' . $e->getLine());
     $msg = $displayErrorDetails ? $e->getMessage() : 'Internal server error.';
     return JsonResponder::error(new SlimResponse(), $msg, 'SERVER_ERROR', 500);
 });
-
 
 $app->group('/api/v1', function (RouteCollectorProxy $api): void {
     $api->get('/health', function (Request $req, Response $res): Response {
@@ -93,7 +94,6 @@ $app->group('/api/v1', function (RouteCollectorProxy $api): void {
     $api->post('/auth/accept-invite', [StaffController::class, 'acceptInvite']);
     $api->post('/billing/webhook/{gateway}', [BillingController::class, 'handleWebhook']);
     
-
     $api->group('', function (RouteCollectorProxy $auth): void {
         $auth->post('/auth/logout', [AuthController::class, 'logout']);
         $auth->get('/me', [OnboardingController::class, 'me']);
@@ -146,8 +146,6 @@ $app->group('/api/v1', function (RouteCollectorProxy $api): void {
         $ws->patch('/businesses/{businessId}/suppliers/{supplierId}', [SupplierController::class, 'update']);
         $ws->post('/businesses/{businessId}/suppliers/{supplierId}/transactions', [SupplierController::class, 'recordTransaction']);
 
-       
-
         $ws->get('/businesses/{businessId}/branches/{branchId}/projects', [CreativeProjectController::class, 'list']);
         $ws->post('/businesses/{businessId}/branches/{branchId}/projects', [CreativeProjectController::class, 'create']);
         $ws->patch('/businesses/{businessId}/projects/{projectId}/stage', [CreativeProjectController::class, 'updateStage']);
@@ -156,9 +154,6 @@ $app->group('/api/v1', function (RouteCollectorProxy $api): void {
         $ws->post('/businesses/{businessId}/branches/{branchId}/projects/{projectId}/bill', [CreativeProjectController::class, 'billProject']);
         $ws->patch('/businesses/{businessId}/projects/{projectId}/delivery-url', [CreativeProjectController::class, 'setDeliveryUrl']);
     })->add(SubscriptionGuardMiddleware::class)->add(JwtAuthMiddleware::class);
-
     $api->get('/public/branding', [BrandingController::class, 'resolvePublicBranding']);
 });
-
-
 $app->run();
