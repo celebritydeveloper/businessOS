@@ -152,6 +152,7 @@ return static function (): Container {
         $c->get(PDO::class),
         $c->get(AuditLogger::class),
         $c->get(SessionAuthService::class),
+        $c->get(RateLimiter::class),
         $c->get(PermissionService::class)
     ));
 

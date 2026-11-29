@@ -134,6 +134,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await apiFetch('/auth/logout', { method: 'POST' });
     setAccessToken(null);
     setMe(null);
+    localStorage.removeItem('bos_terminal_token');
     await localDb.sessionSnapshot.clear();
   };
 

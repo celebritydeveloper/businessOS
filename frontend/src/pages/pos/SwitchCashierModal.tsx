@@ -44,9 +44,7 @@ export function SwitchCashierModal({
     setDigits(['', '', '', '']);
     setLoading(true);
 
-    apiFetch<{ cashiers: BranchCashierOption[] }>(
-      `/workspace/businesses/${businessId}/branches/${branchId}/pos/cashiers`
-    ).then((res) => {
+    apiFetch<{ cashiers: BranchCashierOption[] }>(`/workspace/businesses/${businessId}/branches/${branchId}/pos/cashiers`).then((res) => {
       setLoading(false);
       if (res.ok && res.body.data) setCashiers(res.body.data.cashiers);
     });

@@ -50,12 +50,12 @@ final class AuthController {
             return JsonResponder::error($response, 'Provide valid owner name, email, and a password of at least 8 characters.', 'VALIDATION_ERROR', 422);
         }
 
-        $exists = $this->pdo->prepare("SELECT id FROM accounts WHERE email = :email LIMIT 1");
-        $exists->execute([':email' => $email]);
-        if ($exists->fetch()) {
-            $this->rateLimiter->hit("reg:{$ip}", 10, 900, 900);
-            return JsonResponder::error($response, 'An account with this email already exists.', 'EMAIL_TAKEN', 409);
+        $existsStmt = $this->pdo->prepare("SELECT id, is_active FROM users WHERE email = :email LIMIT 1");
+        $existsStmt->execute([':email' => $email]);
+        if ($existsStmt->fetch()) {
+            return JsonResponder::error($response, 'An account with this email address already exists. Please sign in instead.', 'EMAIL_TAKEN', 422);
         }
+
 
         $otp = (string) random_int(100000, 999999);
         $otpHash = hash('sha256', $otp);
@@ -279,6 +279,28 @@ final class AuthController {
 
         $secret = (string) ($_ENV['JWT_SECRET'] ?? getenv('JWT_SECRET') ?: 'dev-secret');
         $terminalToken = ($isOwner || $isManager) ? hash_hmac('sha256', "terminal:{$user['account_id']}:{$deviceId}", $secret) : null;
+        $isOwner = (int) $user['is_owner'] === 1;
+        $isManager = false;
+        if (!$isOwner) {
+            $mStmt = $this->pdo->prepare("
+                SELECT bro.permissions_json
+                FROM user_branch_roles ubr
+                LEFT JOIN business_roles bro ON bro.id = ubr.role_id
+                WHERE ubr.user_id = :uid
+            ");
+            $mStmt->execute([':uid' => $user['id']]);
+            foreach ($mStmt->fetchAll() as $row) {
+                $perms = json_decode((string) ($row['permissions_json'] ?? '[]'), true) ?: [];
+                if (array_intersect($perms, ['*', 'staff.manage', 'reports.view', 'accounting.view'])) {
+                    $isManager = true;
+                    break;
+                }
+            }
+        }
+
+        $secret = (string) ($_ENV['JWT_SECRET'] ?? getenv('JWT_SECRET') ?: 'dev-secret');
+        $terminalToken = ($isOwner || $isManager) ? hash_hmac('sha256', "terminal:{$user['account_id']}:{$deviceId}", $secret)  : null;
+
 
         return JsonResponder::success($response, [
             'access_token' => $tokens['access_token'],

@@ -50,5 +50,8 @@ final class PosSalesController
 
         return JsonResponder::success($response, ['sales' => $sales]);
     }
+
+
+    
     
 }

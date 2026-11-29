@@ -29,7 +29,7 @@ export function PosTerminalPage() {
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [receipt, setReceipt] = useState<CompletedReceiptData | null>(null);
-  const [switchCashierOpen, setSwitchCashierOpen] = useState(() => localStorage.getItem(POS_LOCK_STORAGE_KEY) === '1');
+  const [switchCashierOpen, setSwitchCashierOpen] = useState(true);
   const can = (perm: string) => isOwner || branchPerms.includes('*') || branchPerms.includes(perm);
   const isManager = isOwner || can('staff.manage') || can('reports.view') || can('accounting.view');
   const isTerminalUnlocked = isManager || Boolean(getTerminalToken());
@@ -56,6 +56,33 @@ export function PosTerminalPage() {
   useEffect(() => {
     void loadPosData();
   }, [loadPosData]);
+
+
+  useEffect(() => {
+    if (switchCashierOpen) return;
+
+    let timer: ReturnType<typeof setTimeout>;
+    const lockAfterIdle = () => {
+      localStorage.setItem(POS_LOCK_STORAGE_KEY, '1');
+      setSwitchCashierOpen(true);
+      toast.warning('POS register locked after 5 minutes of inactivity.', 'Register Locked');
+    };
+
+    const resetTimer = () => {
+      clearTimeout(timer);
+      timer = setTimeout(lockAfterIdle, 5 * 60 * 1000);
+    };
+
+    const events = ['pointerdown', 'keydown', 'touchstart', 'scroll'];
+    events.forEach((ev) => window.addEventListener(ev, resetTimer, { passive: true }));
+    resetTimer();
+
+    return () => {
+      clearTimeout(timer);
+      events.forEach((ev) => window.removeEventListener(ev, resetTimer));
+    };
+  }, [switchCashierOpen]);
+
 
   const filteredItems = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -184,12 +211,6 @@ export function PosTerminalPage() {
     setDiscount(0);
     void loadPosData();
   };
-
-
-  if (me && !isTerminalUnlocked) {
-    return <Navigate to="/dashboard/settings" replace />;
-  }
-
 
   if (!isTerminalUnlocked) {
     return (
