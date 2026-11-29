@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { apiFetch, setAccessToken } from '../../core/api/httpClient';
+import { apiFetch, setAccessToken, setTerminalToken } from '../../core/api/httpClient';
 import { useAuth } from '../../core/auth/AuthContext';
 import type { AuthTokenResponse, LoginPayload } from '../../core/types';
 import { AuthSplitLayout } from '../../shared/layouts/AuthSplitLayout';
@@ -38,12 +38,16 @@ export function LoginPage() {
         navigate(`/auth/verify-email?email=${encodeURIComponent(payload.email)}`);
         return;
       }
+
       toast.error(res.body.message || 'Invalid email or password.', 'Login Failed');
       return;
     }
 
     if (res.body.data?.access_token) {
       setAccessToken(res.body.data.access_token);
+      if (res.body.data.terminal_token) {
+        setTerminalToken(res.body.data.terminal_token);
+      }
       const profile = await refreshProfile();
       toast.success('Welcome back to BusinessOS!');
       if (!profile || profile.businesses.length === 0) {
@@ -52,6 +56,7 @@ export function LoginPage() {
         navigate('/dashboard', { replace: true });
       }
     }
+
   };
 
   return (

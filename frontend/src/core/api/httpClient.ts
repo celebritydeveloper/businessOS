@@ -1,5 +1,6 @@
 const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000/api/v1';
 const TOKEN_STORAGE_KEY = 'bos_access_token';
+const TERMINAL_TOKEN_KEY = 'bos_terminal_token';
 let inMemoryAccessToken: string | null = typeof localStorage !== 'undefined' ? localStorage.getItem(TOKEN_STORAGE_KEY) : null;
 let refreshPromise: Promise<string | null> | null = null;
 
@@ -12,6 +13,27 @@ function redirectToLoginIfNeeded(): void {
     window.location.replace('/login');
   }
 }
+
+
+
+
+export function setTerminalToken(token: string | null): void {
+  if (typeof localStorage === 'undefined') return;
+  if (token) {
+    localStorage.setItem(TERMINAL_TOKEN_KEY, token);
+  }
+}
+
+export function clearTerminalToken(): void {
+  if (typeof localStorage !== 'undefined') {
+    localStorage.removeItem(TERMINAL_TOKEN_KEY);
+  }
+}
+
+export function getTerminalToken(): string | null {
+  return typeof localStorage !== 'undefined' ? localStorage.getItem(TERMINAL_TOKEN_KEY) : null;
+}
+
 
 export function setAccessToken(token: string | null): void {
   inMemoryAccessToken = token;
@@ -76,13 +98,10 @@ export interface ApiResponse<T = unknown> {
   details?: Record<string, unknown>;
 }
 
-export async function apiFetch<T = unknown>(
-  path: string,
-  options: RequestInit = {},
-  retryOn401 = true
-): Promise<{ ok: boolean; status: number; body: ApiResponse<T> }> {
+export async function apiFetch<T = unknown>(path: string, options: RequestInit = {}, retryOn401 = true): Promise<{ ok: boolean; status: number; body: ApiResponse<T> }> {
   const method = (options.method || 'GET').toUpperCase();
   const headers = new Headers(options.headers || {});
+  const terminalToken = getTerminalToken();
   headers.set('Content-Type', 'application/json');
   headers.set('X-Device-ID', getDeviceId());
   headers.set('X-Device-Name', navigator.platform || 'Web PWA');
@@ -95,6 +114,13 @@ export async function apiFetch<T = unknown>(
   if (inMemoryAccessToken) {
     headers.set('Authorization', `Bearer ${inMemoryAccessToken}`);
   }
+  
+  if (terminalToken) {
+    headers.set('X-Terminal-Token', terminalToken);
+  }
+
+
+  
 
   let res: Response;
   try {

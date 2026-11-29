@@ -67,6 +67,12 @@ final class PosController {
             return JsonResponder::error($response, 'You do not have permission to process POS sales.', 'FORBIDDEN', 403);
         }
 
+        if (!$this->isAuthorizedPosTerminal($request, $accountId, $userId, $isOwner, $businessId)) {
+            return JsonResponder::error(
+                $response,
+                'POS Terminal is locked on this device. An Owner or Manager must sign in on this computer first to authorize POS access.',
+                'POS_TERMINAL_LOCKED', 403);
+        }
 
         $clientSaleUuid = trim((string) ($body['client_sale_uuid'] ?? ''));
         $items = is_array($body['items'] ?? null) ? $body['items'] : [];
@@ -262,6 +268,15 @@ final class PosController {
 
         $targetUserId = trim((string) ($body['user_id'] ?? ''));
         $pin = trim((string) ($body['pos_pin'] ?? ''));
+        $isOwner = (bool) $request->getAttribute('auth_is_owner');
+
+        if (!$this->isAuthorizedPosTerminal($request, $accountId, $previousUserId /* or $userId */, $isOwner, $businessId)) {
+            return JsonResponder::error(
+                $response,
+                'POS Terminal is locked on this device. An Owner or Manager must sign in on this computer first to authorize POS access.',
+                'POS_TERMINAL_LOCKED', 403);
+        }
+
 
         if ($targetUserId === '' || !preg_match('/^\d{4}$/', $pin)) {
             return JsonResponder::error($response, 'Select a staff member and enter their 4-digit POS PIN.', 'VALIDATION_ERROR', 422);
@@ -370,5 +385,20 @@ final class PosController {
             'access_token' => $tokens['access_token'],
             'cashier_name' => $targetUser['full_name'],
         ]);
+    }
+
+
+    private function isAuthorizedPosTerminal(Request $request, string $accountId, string $userId, bool $isOwner, string $businessId): bool {
+        if ($isOwner || $this->perms->hasPermission($userId, false, $businessId, 'staff.manage') || $this->perms->hasPermission($userId, false, $businessId, 'reports.view')) {
+            return true;
+        }
+        $provided = trim($request->getHeaderLine('X-Terminal-Token'));
+        $deviceId = trim($request->getHeaderLine('X-Device-ID'));
+        if ($provided === '' || $deviceId === '') {
+            return false;
+        }
+        $secret = (string) ($_ENV['JWT_SECRET'] ?? getenv('JWT_SECRET') ?: 'dev-secret');
+        $expected = hash_hmac('sha256', "terminal:{$accountId}:{$deviceId}", $secret);
+        return hash_equals($expected, $provided);
     }
 }

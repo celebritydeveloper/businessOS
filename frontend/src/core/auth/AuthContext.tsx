@@ -43,7 +43,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [activeBusinessId, setActiveBusinessId] = useState<string | null>(null);
   const [activeBranchId, setActiveBranchId] = useState<string | null>(null);
   const [subscriptionRequired, setSubscriptionRequired] = useState(false);
-
   const persistSnapshot = async (profile: MePayload, bizId: string | null, branchId: string | null) => {
     await localDb.sessionSnapshot.put({
       id: 'current',
@@ -69,7 +68,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const profile = res.body.data;
       setMe(profile);
       setSubscriptionRequired(false);
-
       const firstBiz = profile.businesses.at(0) || null;
       const firstBranch = firstBiz?.branches?.at(0) || null;
       const nextBizId = activeBusinessId || firstBiz?.id || null;
@@ -81,14 +79,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       await persistSnapshot(profile, nextBizId, nextBranchId);
       return profile;
     }
-
     return null;
   };
 
   useEffect(() => {
     syncEngine.init();
     const isPublicRoute = window.location.pathname.startsWith('/auth/');
-
     void (async () => {
       try {
         // 1. Hydrate immediately from IndexedDB so reload & offline boot are instant
@@ -99,7 +95,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           setActiveBranchId(snap.activeBranchId);
           setLoading(false);
         }
-
         // 2. Revalidate in background when online and authenticated
         if (!isPublicRoute && getAccessToken() && navigator.onLine) {
           await refreshProfile();
@@ -116,7 +111,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
 
     const onSubRequired = () => setSubscriptionRequired(true);
-
     window.addEventListener('bos:session-expired', onExpired);
     window.addEventListener('bos:subscription-required', onSubRequired);
     return () => {
@@ -131,7 +125,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (me) {
       void persistSnapshot(me, businessId, branchId);
     }
-
     localStorage.setItem('bos_active_business_id', businessId);
     localStorage.setItem('bos_active_branch_id', branchId);
 
@@ -146,14 +139,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const activeBusiness = me?.businesses.find((b) => b.id === activeBusinessId) || me?.businesses.at(0) || null;
   const activeBranch = activeBusiness?.branches.find((br) => br.id === activeBranchId) || activeBusiness?.branches.at(0) || null;
-  const isTrialExpired =
-    me?.subscription?.status === 'trialing' &&
-    Boolean(me.subscription.trial_ends_at) &&
-    new Date(me.subscription.trial_ends_at!.endsWith('Z') ? me.subscription.trial_ends_at! : `${me.subscription.trial_ends_at!.replace(' ', 'T')}Z`).getTime() <= Date.now();
-
+  const isTrialExpired = me?.subscription?.status === 'trialing' && Boolean(me.subscription.trial_ends_at) &&  new Date(me.subscription.trial_ends_at!.endsWith('Z') ? me.subscription.trial_ends_at! : `${me.subscription.trial_ends_at!.replace(' ', 'T')}Z`).getTime() <= Date.now();
   const isStatusBlocked = me?.subscription?.status === 'past_due' || me?.subscription?.status === 'cancelled' || me?.subscription?.status === 'pending_payment';
   const isAccessBlocked = Boolean(me && me.businesses.length > 0 && (subscriptionRequired || isTrialExpired || isStatusBlocked));
-
 
   return (
     <AuthContext.Provider

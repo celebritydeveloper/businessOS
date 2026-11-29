@@ -21,6 +21,7 @@ export interface AuthTokenResponse {
   access_token: string;
   expires_in: number;
   session_id: string;
+  terminal_token?: string | null;
   next_step?: 'verify_email' | 'onboarding';
 }
 

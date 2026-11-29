@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { apiFetch } from '../../core/api/httpClient';
+import { apiFetch, getTerminalToken } from '../../core/api/httpClient';
 import { useAuth } from '../../core/auth/AuthContext';
 import { syncEngine } from '../../core/sync/syncEngine';
 import type { BrandingResponse, BusinessBranding, CatalogItem, CatalogListResponse, ProductCategory } from '../../core/types';
@@ -12,9 +12,12 @@ import { ThermalReceiptModal } from './ThermalReceiptModal';
 import { POS_LOCK_STORAGE_KEY, SwitchCashierModal } from './SwitchCashierModal';
 import { Button } from '../../shared/ui/Button';
 import { KeyRound } from 'lucide-react';
+import { Navigate } from 'react-router-dom';
 
 export function PosTerminalPage() {
   const { me, activeBusiness, activeBranch } = useAuth();
+  const isOwner = Boolean(me?.user.is_owner);
+  const branchPerms = activeBranch?.permissions || [];
   const [items, setItems] = useState<CatalogItem[]>([]);
   const [categories, setCategories] = useState<ProductCategory[]>([]);
   const [branding, setBranding] = useState<BusinessBranding | null>(null);
@@ -27,6 +30,10 @@ export function PosTerminalPage() {
   const [submitting, setSubmitting] = useState(false);
   const [receipt, setReceipt] = useState<CompletedReceiptData | null>(null);
   const [switchCashierOpen, setSwitchCashierOpen] = useState(() => localStorage.getItem(POS_LOCK_STORAGE_KEY) === '1');
+  const can = (perm: string) => isOwner || branchPerms.includes('*') || branchPerms.includes(perm);
+  const isManager = isOwner || can('staff.manage') || can('reports.view') || can('accounting.view');
+  const isTerminalUnlocked = isManager || Boolean(getTerminalToken());
+
 
 
   const loadPosData = useCallback(async () => {
@@ -177,6 +184,24 @@ export function PosTerminalPage() {
     setDiscount(0);
     void loadPosData();
   };
+
+
+  if (me && !isTerminalUnlocked) {
+    return <Navigate to="/dashboard/settings" replace />;
+  }
+
+
+  if (!isTerminalUnlocked) {
+    return (
+      <div className="bg-white rounded-2xl border border-slate-200 p-10 text-center max-w-md mx-auto mt-10 space-y-3">
+        <h2 className="text-base font-bold text-slate-900">POS Terminal Locked on This Device</h2>
+        <p className="text-xs text-slate-500">
+          For store security, POS checkout can only be accessed on an authorized shop terminal unlocked by an Owner or Manager.
+        </p>
+      </div>
+    );
+  }
+
 
   return (
     <div className="space-y-4">

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, Navigate } from 'react-router-dom';
 import { Package, Pill, Receipt, ShoppingCart, TrendingUp } from 'lucide-react';
-import { apiFetch } from '../../core/api/httpClient';
+import { apiFetch, getTerminalToken } from '../../core/api/httpClient';
 import { useAuth } from '../../core/auth/AuthContext';
 import { getIndustryCapabilities } from '../../core/config/industryCapabilities';
 import { Button } from '../../shared/ui/Button';
@@ -16,6 +16,9 @@ export function DashboardHomePage() {
   const isOwner = Boolean(me?.user.is_owner);
   const perms = activeBranch?.permissions || [];
   const canViewDashboard = isOwner || perms.includes('*') || perms.includes('dashboard.view');
+  const branchPerms = activeBranch?.permissions || [];
+  const isManager = isOwner || branchPerms.includes('*') || branchPerms.includes('staff.manage') || branchPerms.includes('reports.view') || branchPerms.includes('accounting.view');
+  const isTerminalUnlocked = isManager || Boolean(getTerminalToken());
 
   const [data, setData] = useState<DashboardOverviewResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -36,6 +39,10 @@ export function DashboardHomePage() {
 
   if (!canViewDashboard) {
     return <Navigate to="/dashboard/pos" replace />;
+  }
+
+  if (me && !isTerminalUnlocked) {
+    return <Navigate to="/dashboard/settings" replace />;
   }
 
   const supportsBatchExpiry = getIndustryCapabilities(activeBusiness?.industry_type).supportsBatchExpiry;

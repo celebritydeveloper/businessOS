@@ -20,8 +20,7 @@ final class PosShiftController {
         private PermissionService $perms
     ) {}
 
-    public function listBranchCashiers(Request $request, Response $response, array $args): Response
-    {
+    public function listBranchCashiers(Request $request, Response $response, array $args): Response {
         $accountId = (string) $request->getAttribute('auth_account_id');
         $branchId = (string) ($args['branchId'] ?? '');
 
@@ -45,8 +44,7 @@ final class PosShiftController {
         return JsonResponder::success($response, ['cashiers' => $staff]);
     }
 
-    public function switchCashierByPin(Request $request, Response $response, array $args): Response
-    {
+    public function switchCashierByPin(Request $request, Response $response, array $args): Response {
         $accountId = (string) $request->getAttribute('auth_account_id');
         $previousUserId = (string) $request->getAttribute('auth_user_id');
         $businessId = (string) ($args['businessId'] ?? '');
@@ -73,8 +71,7 @@ final class PosShiftController {
         return $this->issueSwitchSession($request, $response, $targetUser, $accountId, $businessId, $branchId, 'pos.cashier_switched', ['from_user_id' => $previousUserId]);
     }
 
-    public function resetPinWithPassword(Request $request, Response $response, array $args): Response
-    {
+    public function resetPinWithPassword(Request $request, Response $response, array $args): Response  {
         $accountId = (string) $request->getAttribute('auth_account_id');
         $businessId = (string) ($args['businessId'] ?? '');
         $branchId = (string) ($args['branchId'] ?? '');

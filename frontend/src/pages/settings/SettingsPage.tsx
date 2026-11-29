@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { CreditCard, Lock, Palette } from 'lucide-react';
+import { CreditCard, Lock, Palette, User } from 'lucide-react';
 import { apiFetch } from '../../core/api/httpClient';
 import { useAuth } from '../../core/auth/AuthContext';
 import type { BrandingPlanControls, BrandingResponse, BusinessBranding, UpdateBrandingPayload } from '../../core/types';
@@ -7,14 +7,14 @@ import { toast } from '../../shared/ui/ToastProvider';
 import { BillingManagementPage } from '../billing/BillingManagementPage';
 import { BrandingSettingsTab } from './BrandingSettingsTab';
 import { MySecurityCard } from './MySecurityCard';
+import { ProfileTab } from './ProfileTab';
 import type { SettingsTabKey } from './Settings.types';
 
 export function SettingsPage() {
   const { me, activeBusiness } = useAuth();
   const isOwner = Boolean(me?.user.is_owner);
   const isTrialing = me?.subscription?.status === 'trialing';
-
-  const [activeTab, setActiveTab] = useState<SettingsTabKey>(isOwner ? 'branding' : 'security');
+  const [activeTab, setActiveTab] = useState<SettingsTabKey>('profile');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [verifying, setVerifying] = useState(false);
@@ -95,12 +95,22 @@ export function SettingsPage() {
       <div>
         <h1 className="text-xl sm:text-2xl font-bold text-slate-900">Workspace &amp; Account Settings</h1>
         <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
-          Manage branding, personal login credentials, and subscription billing for <strong>{activeBusiness.name}</strong>.
+          View your profile, manage branding, login credentials, and subscription billing for <strong>{activeBusiness.name}</strong>.
         </p>
       </div>
 
       {/* Tab Navigation */}
       <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-3">
+        <button
+          type="button"
+          onClick={() => setActiveTab('profile')}
+          className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold cursor-pointer ${
+            activeTab === 'profile' ? 'bg-brand-600 text-white shadow-2xs' : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
+          }`}
+        >
+          <User className="w-3.5 h-3.5" /> My Profile
+        </button>
+
         {isOwner && (
           <button
             type="button"
@@ -135,6 +145,8 @@ export function SettingsPage() {
           </button>
         )}
       </div>
+
+      {activeTab === 'profile' && <ProfileTab />}
 
       {activeTab === 'branding' && isOwner && (
         loading ? (
