@@ -12,7 +12,6 @@ import { ThermalReceiptModal } from './ThermalReceiptModal';
 import { POS_LOCK_STORAGE_KEY, SwitchCashierModal } from './SwitchCashierModal';
 import { Button } from '../../shared/ui/Button';
 import { KeyRound } from 'lucide-react';
-import { Navigate } from 'react-router-dom';
 
 export function PosTerminalPage() {
   const { me, activeBusiness, activeBranch } = useAuth();
