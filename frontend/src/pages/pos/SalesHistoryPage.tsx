@@ -1,19 +1,26 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Printer, Receipt } from 'lucide-react';
-import { apiFetch } from '../../core/api/httpClient';
+import { apiFetch, getTerminalToken } from '../../core/api/httpClient';
 import { useAuth } from '../../core/auth/AuthContext';
 import type { BrandingResponse, BusinessBranding } from '../../core/types';
 import { Button } from '../../shared/ui/Button';
 import type { CompletedReceiptData, SaleHistoryItem, SalesListResponse } from './Pos.types';
 import { ThermalReceiptModal } from './ThermalReceiptModal';
+import { Navigate } from 'react-router-dom';
 
 export function SalesHistoryPage() {
-  const { activeBusiness, activeBranch } = useAuth();
+  const { me, activeBusiness, activeBranch } = useAuth();
+  const isOwner = Boolean(me?.user.is_owner);
+  const branchPerms = activeBranch?.permissions || [];
   const [sales, setSales] = useState<SaleHistoryItem[]>([]);
   const [branding, setBranding] = useState<BusinessBranding | null>(null);
   const [showPoweredBy, setShowPoweredBy] = useState(true);
   const [loading, setLoading] = useState(true);
   const [selectedReceipt, setSelectedReceipt] = useState<CompletedReceiptData | null>(null);
+  const can = (perm: string) => isOwner || branchPerms.includes('*') || branchPerms.includes(perm);
+  const isManager = isOwner || can('staff.manage') || can('reports.view') || can('accounting.view');
+  const isTerminalUnlocked = isManager || Boolean(getTerminalToken());
+
 
   const loadSales = useCallback(async () => {
     if (!activeBusiness?.id || !activeBranch?.id) return;
@@ -61,6 +68,24 @@ export function SalesHistoryPage() {
       show_powered_by: showPoweredBy,
     });
   };
+
+
+  if (me && !isTerminalUnlocked) {
+    return <Navigate to="/dashboard/settings" replace />;
+  }
+
+
+  if (!isTerminalUnlocked) {
+    return (
+      <div className="bg-white rounded-2xl border border-slate-200 p-10 text-center max-w-md mx-auto mt-10 space-y-3">
+        <h2 className="text-base font-bold text-slate-900">POS Terminal Locked on This Device</h2>
+        <p className="text-xs text-slate-500">
+          For store security, POS checkout can only be accessed on an authorized shop terminal unlocked by an Owner or Manager.
+        </p>
+      </div>
+    );
+  }
+
 
   return (
     <div className="space-y-6">

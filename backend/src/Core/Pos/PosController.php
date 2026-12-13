@@ -9,6 +9,7 @@ use App\Core\Http\JsonResponder;
 use App\Core\Inventory\InventoryLedgerService;
 use App\Core\Security\AuditLogger;
 use App\Core\Security\PermissionService;
+use App\Core\Security\RateLimiter;
 use PDO;
 use Psr\Http\Message\ResponseInterface as Response;
 use Psr\Http\Message\ServerRequestInterface as Request;
@@ -21,6 +22,7 @@ final class PosController {
         private InventoryLedgerService $ledger,
         private AuditLogger $audit,
         private SessionAuthService $authService,
+        private RateLimiter $rateLimiter,
         private PermissionService $perms
     ) {}
 
@@ -67,6 +69,12 @@ final class PosController {
             return JsonResponder::error($response, 'You do not have permission to process POS sales.', 'FORBIDDEN', 403);
         }
 
+        if (!$this->isAuthorizedPosTerminal($request, $accountId, $userId, $isOwner, $businessId)) {
+            return JsonResponder::error(
+                $response,
+                'POS Terminal is locked on this device. An Owner or Manager must sign in on this computer first to authorize POS access.',
+                'POS_TERMINAL_LOCKED', 403);
+        }
 
         $clientSaleUuid = trim((string) ($body['client_sale_uuid'] ?? ''));
         $items = is_array($body['items'] ?? null) ? $body['items'] : [];
@@ -262,10 +270,31 @@ final class PosController {
 
         $targetUserId = trim((string) ($body['user_id'] ?? ''));
         $pin = trim((string) ($body['pos_pin'] ?? ''));
+        $isOwner = (bool) $request->getAttribute('auth_is_owner');
+
+        if (!$this->isAuthorizedPosTerminal($request, $accountId, $previousUserId /* or $userId */, $isOwner, $businessId)) {
+            return JsonResponder::error(
+                $response,
+                'POS Terminal is locked on this device. An Owner or Manager must sign in on this computer first to authorize POS access.',
+                'POS_TERMINAL_LOCKED', 403);
+        }
+
 
         if ($targetUserId === '' || !preg_match('/^\d{4}$/', $pin)) {
             return JsonResponder::error($response, 'Select a staff member and enter their 4-digit POS PIN.', 'VALIDATION_ERROR', 422);
         }
+
+        $ip = $request->getServerParams()['REMOTE_ADDR'] ?? '0.0.0.0';
+        $pinRateKey = 'pos_pin:' . hash('sha256', "{$businessId}|{$targetUserId}|{$ip}");
+        if ($this->rateLimiter->isLocked($pinRateKey)) {
+            return JsonResponder::error(
+                $response,
+                'Too many incorrect PIN attempts. POS PIN switch is locked for 10 minutes.',
+                'RATE_LIMITED',
+                429
+            );
+        }
+
 
         $uStmt = $this->pdo->prepare("
             SELECT id, account_id, full_name, email, is_owner, pos_pin_hash, is_active
@@ -281,8 +310,11 @@ final class PosController {
         }
 
         if (!password_verify($pin, (string) $targetUser['pos_pin_hash'])) {
+            $this->rateLimiter->hit($pinRateKey, 5, 600, 600);
             return JsonResponder::error($response, 'Incorrect 4-digit POS PIN.', 'INVALID_PIN', 401);
         }
+
+        $this->rateLimiter->clear($pinRateKey);
 
         $targetIsOwner = (int) $targetUser['is_owner'] === 1;
         if (!$this->perms->hasPermission($targetUserId, $targetIsOwner, $businessId, 'pos.sell')) {
@@ -370,5 +402,20 @@ final class PosController {
             'access_token' => $tokens['access_token'],
             'cashier_name' => $targetUser['full_name'],
         ]);
+    }
+
+
+    private function isAuthorizedPosTerminal(Request $request, string $accountId, string $userId, bool $isOwner, string $businessId): bool {
+        if ($isOwner || $this->perms->hasPermission($userId, false, $businessId, 'staff.manage') || $this->perms->hasPermission($userId, false, $businessId, 'reports.view')) {
+            return true;
+        }
+        $provided = trim($request->getHeaderLine('X-Terminal-Token'));
+        $deviceId = trim($request->getHeaderLine('X-Device-ID'));
+        if ($provided === '' || $deviceId === '') {
+            return false;
+        }
+        $secret = (string) ($_ENV['JWT_SECRET'] ?? getenv('JWT_SECRET') ?: 'dev-secret');
+        $expected = hash_hmac('sha256', "terminal:{$accountId}:{$deviceId}", $secret);
+        return hash_equals($expected, $provided);
     }
 }

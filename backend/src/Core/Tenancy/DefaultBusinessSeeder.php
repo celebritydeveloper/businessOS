@@ -36,12 +36,16 @@ final class DefaultBusinessSeeder
     {
         $map = [
             'pharmacy' => [
+                'Analgesics',
+                'Antimalarials',
                 'Prescription Drugs (Rx)',
                 'Over-the-Counter (OTC)',
                 'Antibiotics & Anti-Infectives',
                 'Vitamins & Supplements',
                 'First Aid & Medical Devices',
+                'Hydration & GI Care',
                 'Mother & Baby Care',
+                'Medical Devices'
             ],
             'agriculture' => [
                 'Livestock & Poultry Feed',

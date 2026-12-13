@@ -1,8 +1,8 @@
-import { KeyRound } from 'lucide-react';
+import { KeyRound, UserCog } from 'lucide-react';
 import { Button } from '../../shared/ui/Button';
 import type { StaffTableProps } from './Staff.types';
 
-export function StaffTable({ staff, onResetPin, onToggleStatus }: StaffTableProps) {
+export function StaffTable({ staff, onResetPin, onToggleStatus, onAssignRole }: StaffTableProps) {
   return (
     <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
       <div className="overflow-x-auto">
@@ -49,6 +49,11 @@ export function StaffTable({ staff, onResetPin, onToggleStatus }: StaffTableProp
                     </span>
                   </td>
                   <td className="py-3 px-4 text-right space-x-2">
+                    {!isOwner && (
+                      <Button type="button" variant="secondary" onClick={() => onAssignRole(m)}>
+                        <UserCog className="w-3.5 h-3.5" /> Role
+                      </Button>
+                    )}
                     <Button type="button" variant="secondary" onClick={() => onResetPin(m)}>
                       <KeyRound className="w-3.5 h-3.5" /> Set PIN
                     </Button>

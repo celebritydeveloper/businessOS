@@ -351,4 +351,167 @@ final class StaffController {
         $this->audit->log($accountId, 'user.security_updated', $userId, null, null, 'user', $userId);
         return JsonResponder::success($response, ['updated' => true]);
     }
+
+
+
+    public function updateRolePermissions(Request $request, Response $response, array $args): Response {
+        $accountId = (string) $request->getAttribute('auth_account_id');
+        $userId = (string) $request->getAttribute('auth_user_id');
+        $isOwner = (bool) $request->getAttribute('auth_is_owner');
+        $businessId = (string) ($args['businessId'] ?? '');
+        $roleId = (string) ($args['roleId'] ?? '');
+
+        if (!$this->perms->hasPermission($userId, $isOwner, $businessId, 'staff.manage')) {
+            return JsonResponder::error($response, 'You do not have permission to manage roles.', 'FORBIDDEN', 403);
+        }
+
+        $roleStmt = $this->pdo->prepare("
+        SELECT br.id, br.name, br.is_system
+        FROM business_roles br
+        INNER JOIN businesses b ON b.id = br.business_id
+        WHERE br.id = :rid AND br.business_id = :bid AND b.account_id = :aid
+        LIMIT 1
+    ");
+        $roleStmt->execute([':rid' => $roleId, ':bid' => $businessId, ':aid' => $accountId]);
+        $existing = $roleStmt->fetch();
+        if (!$existing) {
+            return JsonResponder::error($response, 'Role not found.', 'NOT_FOUND', 404);
+        }
+
+        $body = (array) ($request->getParsedBody() ?? []);
+        $name = trim((string) ($body['name'] ?? $existing['name']));
+        $description = trim((string) ($body['description'] ?? ''));
+        $permissions = is_array($body['permissions'] ?? null)
+            ? array_values(array_unique(array_filter(array_map('strval', $body['permissions']))))
+            : [];
+
+        if ($name === '' || empty($permissions)) {
+            return JsonResponder::error($response, 'Role name and at least one permission are required.', 'VALIDATION_ERROR', 422);
+        }
+
+        $this->pdo->prepare("
+        UPDATE business_roles
+        SET name = :name, description = :desc, permissions_json = :perms
+        WHERE id = :rid AND business_id = :bid
+    ")->execute([
+            ':name'  => substr($name, 0, 80),
+            ':desc'  => $description !== '' ? substr($description, 0, 255) : null,
+            ':perms' => json_encode($permissions),
+            ':rid'   => $roleId,
+            ':bid'   => $businessId,
+        ]);
+
+        $this->audit->log($accountId, 'role.permissions_updated', $userId, $businessId, null, 'business_role', $roleId, null, [
+            'role_name'   => $name,
+            'permissions' => $permissions,
+        ]);
+
+        return JsonResponder::success($response, ['updated' => true, 'permissions' => $permissions]);
+    }
+
+    public function deleteCustomRole(Request $request, Response $response, array $args): Response {
+        $accountId = (string) $request->getAttribute('auth_account_id');
+        $userId = (string) $request->getAttribute('auth_user_id');
+        $isOwner = (bool) $request->getAttribute('auth_is_owner');
+        $businessId = (string) ($args['businessId'] ?? '');
+        $roleId = (string) ($args['roleId'] ?? '');
+
+        if (!$this->perms->hasPermission($userId, $isOwner, $businessId, 'staff.manage')) {
+            return JsonResponder::error($response, 'You do not have permission to delete roles.', 'FORBIDDEN', 403);
+        }
+
+        $roleStmt = $this->pdo->prepare("
+        SELECT br.id, br.is_system
+        FROM business_roles br
+        INNER JOIN businesses b ON b.id = br.business_id
+        WHERE br.id = :rid AND br.business_id = :bid AND b.account_id = :aid
+        LIMIT 1
+    ");
+        $roleStmt->execute([':rid' => $roleId, ':bid' => $businessId, ':aid' => $accountId]);
+        $role = $roleStmt->fetch();
+        if (!$role) {
+            return JsonResponder::error($response, 'Role not found.', 'NOT_FOUND', 404);
+        }
+        if ((int) $role['is_system'] === 1) {
+            return JsonResponder::error($response, 'System default roles cannot be deleted; edit their permissions instead.', 'SYSTEM_ROLE_LOCKED', 422);
+        }
+
+        $inUseStmt = $this->pdo->prepare("SELECT COUNT(*) FROM user_branch_roles WHERE role_id = :rid");
+        $inUseStmt->execute([':rid' => $roleId]);
+        if ((int) $inUseStmt->fetchColumn() > 0) {
+            return JsonResponder::error($response, 'Reassign staff off this role before deleting it.', 'ROLE_IN_USE', 422);
+        }
+
+        $this->pdo->prepare("DELETE FROM business_roles WHERE id = :rid AND business_id = :bid")
+            ->execute([':rid' => $roleId, ':bid' => $businessId]);
+
+        $this->audit->log($accountId, 'role.custom_deleted', $userId, $businessId, null, 'business_role', $roleId);
+        return JsonResponder::success($response, ['deleted' => true]);
+    }
+
+    public function assignStaffRole(Request $request, Response $response, array $args): Response  {
+        $accountId = (string) $request->getAttribute('auth_account_id');
+        $actorId = (string) $request->getAttribute('auth_user_id');
+        $isOwner = (bool) $request->getAttribute('auth_is_owner');
+        $businessId = (string) ($args['businessId'] ?? '');
+        $targetUserId = (string) ($args['userId'] ?? '');
+
+        if (!$this->perms->hasPermission($actorId, $isOwner, $businessId, 'staff.manage')) {
+            return JsonResponder::error($response, 'You do not have permission to reassign staff roles.', 'FORBIDDEN', 403);
+        }
+
+        $body = (array) ($request->getParsedBody() ?? []);
+        $branchId = trim((string) ($body['branch_id'] ?? ''));
+        $roleId = trim((string) ($body['role_id'] ?? ''));
+
+        if ($branchId === '' || $roleId === '') {
+            return JsonResponder::error($response, 'Branch and role are required.', 'VALIDATION_ERROR', 422);
+        }
+
+        $roleStmt = $this->pdo->prepare("SELECT id, name, slug FROM business_roles WHERE id = :rid AND business_id = :bid LIMIT 1");
+        $roleStmt->execute([':rid' => $roleId, ':bid' => $businessId]);
+        $role = $roleStmt->fetch();
+        if (!$role) {
+            return JsonResponder::error($response, 'Selected role not found.', 'NOT_FOUND', 404);
+        }
+
+        $branchStmt = $this->pdo->prepare("SELECT id FROM branches WHERE id = :brid AND business_id = :bid LIMIT 1");
+        $branchStmt->execute([':brid' => $branchId, ':bid' => $businessId]);
+        if (!$branchStmt->fetch()) {
+            return JsonResponder::error($response, 'Selected branch does not belong to this business.', 'NOT_FOUND', 404);
+        }
+
+        // Remove existing branch assignment(s) for this business and insert the updated assignment
+        $this->pdo->beginTransaction();
+        try {
+            $this->pdo->prepare("
+            DELETE ubr FROM user_branch_roles ubr
+            INNER JOIN branches b ON b.id = ubr.branch_id
+            WHERE ubr.user_id = :uid AND b.business_id = :bid
+        ")->execute([':uid' => $targetUserId, ':bid' => $businessId]);
+
+            $this->pdo->prepare("
+            INSERT INTO user_branch_roles (id, user_id, branch_id, role_id, role)
+            VALUES (:id, :uid, :brid, :rid, :rslug)
+        ")->execute([
+                ':id'    => Uuid::uuid4()->toString(),
+                ':uid'   => $targetUserId,
+                ':brid'  => $branchId,
+                ':rid'   => $role['id'],
+                ':rslug' => $role['slug'],
+            ]);
+
+            $this->pdo->commit();
+        } catch (\Throwable $e) {
+            $this->pdo->rollBack();
+            return JsonResponder::error($response, $e->getMessage(), 'ROLE_ASSIGN_ERROR', 422);
+        }
+
+        $this->audit->log($accountId, 'staff.role_reassigned', $actorId, $businessId, $branchId, 'user', $targetUserId, null, [
+            'role_id'   => $role['id'],
+            'role_name' => $role['name'],
+        ]);
+
+        return JsonResponder::success($response, ['updated' => true]);
+    }
 }

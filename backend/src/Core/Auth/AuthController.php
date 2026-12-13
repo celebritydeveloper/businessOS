@@ -33,9 +33,11 @@ final class AuthController {
 
     public function register(Request $request, Response $response): Response {
         $ip = $this->clientIp($request);
-        if ($this->rateLimiter->isLocked("reg:{$ip}")) {
-            return JsonResponder::error($response, 'Too many signup attempts. Try again later.', 'RATE_LIMITED', 429);
+        $regRateKey = 'register:' . hash('sha256', $ip);
+        if ($this->rateLimiter->isLocked($regRateKey)) {
+            return JsonResponder::error($response, 'Too many registration attempts from this network. Try again in 15 minutes.', 'RATE_LIMITED', 429);
         }
+        $this->rateLimiter->hit($regRateKey, 10, 900, 900);
 
         $body = (array) $request->getParsedBody();
         $ownerName = trim((string) ($body['owner_name'] ?? ''));
@@ -48,12 +50,12 @@ final class AuthController {
             return JsonResponder::error($response, 'Provide valid owner name, email, and a password of at least 8 characters.', 'VALIDATION_ERROR', 422);
         }
 
-        $exists = $this->pdo->prepare("SELECT id FROM accounts WHERE email = :email LIMIT 1");
-        $exists->execute([':email' => $email]);
-        if ($exists->fetch()) {
-            $this->rateLimiter->hit("reg:{$ip}", 10, 900, 900);
-            return JsonResponder::error($response, 'An account with this email already exists.', 'EMAIL_TAKEN', 409);
+        $existsStmt = $this->pdo->prepare("SELECT id, is_active FROM users WHERE email = :email LIMIT 1");
+        $existsStmt->execute([':email' => $email]);
+        if ($existsStmt->fetch()) {
+            return JsonResponder::error($response, 'An account with this email address already exists. Please sign in instead.', 'EMAIL_TAKEN', 422);
         }
+
 
         $otp = (string) random_int(100000, 999999);
         $otpHash = hash('sha256', $otp);
@@ -171,6 +173,15 @@ final class AuthController {
     public function resendVerification(Request $request, Response $response): Response {
         $body = (array) $request->getParsedBody();
         $email = strtolower(trim((string) ($body['email'] ?? '')));
+        
+        $ip = $this->clientIp($request);
+        $otpRateKey = 'resend_otp:' . hash('sha256', "{$email}|{$ip}");
+        if ($this->rateLimiter->isLocked($otpRateKey)) {
+            return JsonResponder::error($response, 'Please wait a few minutes before requesting another verification code.', 'RATE_LIMITED', 429);
+        }
+        $this->rateLimiter->hit($otpRateKey, 3, 600, 600);
+
+        
 
         if ($this->rateLimiter->isLocked("resend:{$email}")) {
             return JsonResponder::error($response, 'Please wait before requesting another code.', 'RATE_LIMITED', 429);
@@ -247,10 +258,55 @@ final class AuthController {
 
         $response = $this->attachRefreshCookie($response, $tokens['refresh_token']);
 
+        $isOwner = (int) $user['is_owner'] === 1;
+        $isManager = false;
+        if (!$isOwner) {
+            $mStmt = $this->pdo->prepare("
+                SELECT bro.permissions_json
+                FROM user_branch_roles ubr
+                LEFT JOIN business_roles bro ON bro.id = ubr.role_id
+                WHERE ubr.user_id = :uid
+            ");
+            $mStmt->execute([':uid' => $user['id']]);
+            foreach ($mStmt->fetchAll() as $row) {
+                $perms = json_decode((string) ($row['permissions_json'] ?? '[]'), true) ?: [];
+                if (array_intersect($perms, ['*', 'staff.manage', 'reports.view', 'accounting.view'])) {
+                    $isManager = true;
+                    break;
+                }
+            }
+        }
+
+        $secret = (string) ($_ENV['JWT_SECRET'] ?? getenv('JWT_SECRET') ?: 'dev-secret');
+        $terminalToken = ($isOwner || $isManager) ? hash_hmac('sha256', "terminal:{$user['account_id']}:{$deviceId}", $secret) : null;
+        $isOwner = (int) $user['is_owner'] === 1;
+        $isManager = false;
+        if (!$isOwner) {
+            $mStmt = $this->pdo->prepare("
+                SELECT bro.permissions_json
+                FROM user_branch_roles ubr
+                LEFT JOIN business_roles bro ON bro.id = ubr.role_id
+                WHERE ubr.user_id = :uid
+            ");
+            $mStmt->execute([':uid' => $user['id']]);
+            foreach ($mStmt->fetchAll() as $row) {
+                $perms = json_decode((string) ($row['permissions_json'] ?? '[]'), true) ?: [];
+                if (array_intersect($perms, ['*', 'staff.manage', 'reports.view', 'accounting.view'])) {
+                    $isManager = true;
+                    break;
+                }
+            }
+        }
+
+        $secret = (string) ($_ENV['JWT_SECRET'] ?? getenv('JWT_SECRET') ?: 'dev-secret');
+        $terminalToken = ($isOwner || $isManager) ? hash_hmac('sha256', "terminal:{$user['account_id']}:{$deviceId}", $secret)  : null;
+
+
         return JsonResponder::success($response, [
             'access_token' => $tokens['access_token'],
             'expires_in'   => $tokens['expires_in'],
             'session_id'   => $tokens['session_id'],
+            'terminal_token' => $terminalToken,
             'user'         => [
                 'id'       => $user['id'],
                 'name'     => $user['full_name'],
@@ -284,7 +340,7 @@ final class AuthController {
         }
     }
 
-    public function logout(Request $request, Response $response): Response{
+    public function logout(Request $request, Response $response): Response {
         $sessionId = (string) $request->getAttribute('auth_session_id');
         $accountId = (string) $request->getAttribute('auth_account_id');
         $userId = (string) $request->getAttribute('auth_user_id');

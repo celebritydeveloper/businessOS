@@ -21,8 +21,7 @@ final class PosSalesController
         private PermissionService $perms
     ) {}
 
-    public function listSales(Request $request, Response $response, array $args): Response
-    {
+    public function listSales(Request $request, Response $response, array $args): Response {
         $accountId = (string) $request->getAttribute('auth_account_id');
         $businessId = (string) ($args['businessId'] ?? '');
         $branchId = (string) ($args['branchId'] ?? '');
@@ -52,38 +51,7 @@ final class PosSalesController
         return JsonResponder::success($response, ['sales' => $sales]);
     }
 
-    public function recordSale(Request $request, Response $response, array $args): Response
-    {
-        $accountId = (string) $request->getAttribute('auth_account_id');
-        $userId = (string) $request->getAttribute('auth_user_id');
-        $businessId = (string) ($args['businessId'] ?? '');
-        $branchId = (string) ($args['branchId'] ?? '');
-        $body = (array) ($request->getParsedBody() ?? []);
-        $isOwner = (bool) $request->getAttribute('auth_is_owner');
 
-        if (!$this->perms->hasPermission($userId, $isOwner, $businessId, 'pos.sell')) {
-            return JsonResponder::error($response, 'You do not have permission to process POS sales.', 'FORBIDDEN', 403);
-        }
-
-        $clientSaleUuid = trim((string) ($body['client_sale_uuid'] ?? ''));
-        $items = is_array($body['items'] ?? null) ? $body['items'] : [];
-        $payments = is_array($body['payments'] ?? null) ? $body['payments'] : [];
-
-        if ($clientSaleUuid === '' || empty($items) || empty($payments)) {
-            return JsonResponder::error($response, 'Sale UUID, cart items, and payment breakdown are required.', 'VALIDATION_ERROR', 422);
-        }
-
-        try {
-            $res = $this->checkout->process($accountId, $businessId, $branchId, $userId, $body);
-        } catch (Throwable $e) {
-            return JsonResponder::error($response, $e->getMessage(), 'POS_SALE_ERROR', 422);
-        }
-
-        if (!empty($res['duplicate'])) {
-            return JsonResponder::success($response, $res);
-        }
-
-        $this->audit->log($accountId, 'pos.sale_recorded', $userId, $businessId, $branchId, 'sale', $res['sale_id'], null, ['receipt' => $res['receipt_number']]);
-        return JsonResponder::success($response, $res, 201);
-    }
+    
+    
 }

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, Navigate } from 'react-router-dom';
 import { Package, Pill, Receipt, ShoppingCart, TrendingUp } from 'lucide-react';
-import { apiFetch } from '../../core/api/httpClient';
+import { apiFetch, getTerminalToken } from '../../core/api/httpClient';
 import { useAuth } from '../../core/auth/AuthContext';
 import { getIndustryCapabilities } from '../../core/config/industryCapabilities';
 import { Button } from '../../shared/ui/Button';
@@ -16,16 +16,16 @@ export function DashboardHomePage() {
   const isOwner = Boolean(me?.user.is_owner);
   const perms = activeBranch?.permissions || [];
   const canViewDashboard = isOwner || perms.includes('*') || perms.includes('dashboard.view');
-
+  const branchPerms = activeBranch?.permissions || [];
+  const isManager = isOwner || branchPerms.includes('*') || branchPerms.includes('staff.manage') || branchPerms.includes('reports.view') || branchPerms.includes('accounting.view');
+  const isTerminalUnlocked = isManager || Boolean(getTerminalToken());
   const [data, setData] = useState<DashboardOverviewResponse | null>(null);
   const [loading, setLoading] = useState(true);
 
   const loadOverview = useCallback(async () => {
     if (!activeBusiness?.id || !activeBranch?.id || !canViewDashboard) return;
     setLoading(true);
-    const res = await apiFetch<DashboardOverviewResponse>(
-      `/workspace/businesses/${activeBusiness.id}/branches/${activeBranch.id}/overview`
-    );
+    const res = await apiFetch<DashboardOverviewResponse>(`/workspace/businesses/${activeBusiness.id}/branches/${activeBranch.id}/overview`);
     if (res.ok && res.body.data) setData(res.body.data);
     setLoading(false);
   }, [activeBusiness?.id, activeBranch?.id, canViewDashboard]);
@@ -34,9 +34,13 @@ export function DashboardHomePage() {
     void loadOverview();
   }, [loadOverview]);
 
+  const canSellPos = isOwner || perms.includes('*') || perms.includes('pos.sell');
+  const canManageCatalog = isOwner || perms.includes('*') || perms.includes('catalog.manage') || perms.includes('inventory.restock');
+
   if (!canViewDashboard) {
-    return <Navigate to="/dashboard/pos" replace />;
+    return <Navigate to={canSellPos ? '/dashboard/pos' : '/dashboard/settings'} replace />;
   }
+
 
   const supportsBatchExpiry = getIndustryCapabilities(activeBusiness?.industry_type).supportsBatchExpiry;
   const kpis = data?.kpis;
@@ -55,16 +59,26 @@ export function DashboardHomePage() {
           </p>
         </div>
 
+
         <div className="flex items-center gap-2.5">
-          <Link to="/dashboard/catalog">
-            <Button variant="secondary">Add Product</Button>
-          </Link>
-          <Link to="/dashboard/pos">
-            <Button>
-              <ShoppingCart className="w-4 h-4" /> Open POS Terminal
-            </Button>
-          </Link>
+          {canManageCatalog && (
+            <Link to="/dashboard/catalog">
+              <Button variant="secondary">Add Product</Button>
+            </Link>
+          )}
+          
+          {canSellPos && (
+            <Link to="/dashboard/pos">
+              <Button>
+                <ShoppingCart className="w-4 h-4" /> Open POS Terminal
+              </Button>
+            </Link>
+          )}
+          
         </div>
+      
+
+        
       </div>
 
       {/* Live KPI Summary Cards */}

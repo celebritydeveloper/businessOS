@@ -44,9 +44,7 @@ export function SwitchCashierModal({
     setDigits(['', '', '', '']);
     setLoading(true);
 
-    apiFetch<{ cashiers: BranchCashierOption[] }>(
-      `/workspace/businesses/${businessId}/branches/${branchId}/pos/cashiers`
-    ).then((res) => {
+    apiFetch<{ cashiers: BranchCashierOption[] }>(`/workspace/businesses/${businessId}/branches/${branchId}/pos/cashiers`).then((res) => {
       setLoading(false);
       if (res.ok && res.body.data) setCashiers(res.body.data.cashiers);
     });
@@ -117,10 +115,12 @@ export function SwitchCashierModal({
               userId={selectedUser.id}
               onCancel={() => setResetMode(false)}
               onUnlocked={() => {
+                localStorage.removeItem(POS_LOCK_STORAGE_KEY);
                 setResetMode(false);
                 onUnlocked();
               }}
             />
+
           </div>
         ) : (
           <div className="space-y-6 text-center">

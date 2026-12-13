@@ -20,6 +20,8 @@ use App\Core\Creative\CreativeBillingService;
 use App\Core\Creative\CreativeProjectController;
 use App\Core\Creative\CreativeProjectService;
 use App\Core\Creative\ProjectClientNotifier;
+use App\Core\Hr\HrController;
+use App\Core\Hr\HrPayrollService;
 use App\Core\Inventory\CatalogController;
 use App\Core\Inventory\InventoryLedgerService;
 use App\Core\Inventory\StockTransferController;
@@ -152,6 +154,7 @@ return static function (): Container {
         $c->get(PDO::class),
         $c->get(AuditLogger::class),
         $c->get(SessionAuthService::class),
+        $c->get(RateLimiter::class),
         $c->get(PermissionService::class)
     ));
 
@@ -220,10 +223,17 @@ return static function (): Container {
         $c->get(MailerService::class)
     ));
 
- 
+    $container->set(HrPayrollService::class, static fn(Container $c): HrPayrollService => new HrPayrollService(
+        $c->get(PDO::class)
+    ));
+
+    $container->set(HrController::class, static fn(Container $c): HrController => new HrController(
+        $c->get(PDO::class),
+        $c->get(HrPayrollService::class),
+        $c->get(AuditLogger::class),
+        $c->get(PermissionService::class)
+    ));
 
 
-
-
-return $container;
+    return $container;
 };

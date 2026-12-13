@@ -1,5 +1,5 @@
 import type { BrandingPlanControls, BusinessBranding, UpdateBrandingPayload } from '../../core/types';
-export type SettingsTabKey = 'branding' | 'security' | 'billing';
+export type SettingsTabKey = 'profile' | 'branding' | 'security' | 'billing';
 
 export interface BrandingPreviewCardProps {
   form: UpdateBrandingPayload;
