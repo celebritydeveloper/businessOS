@@ -115,10 +115,12 @@ export function SwitchCashierModal({
               userId={selectedUser.id}
               onCancel={() => setResetMode(false)}
               onUnlocked={() => {
+                localStorage.removeItem(POS_LOCK_STORAGE_KEY);
                 setResetMode(false);
                 onUnlocked();
               }}
             />
+
           </div>
         ) : (
           <div className="space-y-6 text-center">

@@ -11,8 +11,13 @@ import { ProfileTab } from './ProfileTab';
 import type { SettingsTabKey } from './Settings.types';
 
 export function SettingsPage() {
-  const { me, activeBusiness } = useAuth();
+  // Inside SettingsPage():
+  const { me, activeBusiness, activeBranch } = useAuth();
   const isOwner = Boolean(me?.user.is_owner);
+  const branchPerms = activeBranch?.permissions || [];
+  const can = (perm: string) => isOwner || branchPerms.includes('*') || branchPerms.includes(perm);
+  const canManageBranding = can('settings.manage');
+  const canManageBilling = can('billing.manage');
   const isTrialing = me?.subscription?.status === 'trialing';
   const [activeTab, setActiveTab] = useState<SettingsTabKey>('profile');
   const [loading, setLoading] = useState(true);
@@ -33,7 +38,11 @@ export function SettingsPage() {
   });
 
   useEffect(() => {
-    if (!activeBusiness?.id) return;
+    if (!activeBusiness?.id || !canManageBranding) { 
+      setLoading(false); 
+      return 
+    };
+    
     setLoading(true);
     void (async () => {
       const res = await apiFetch<BrandingResponse>(`/workspace/businesses/${activeBusiness.id}/branding`);
@@ -148,7 +157,7 @@ export function SettingsPage() {
 
       {activeTab === 'profile' && <ProfileTab />}
 
-      {activeTab === 'branding' && isOwner && (
+      {activeTab === 'branding' && canManageBranding && (
         loading ? (
           <div className="p-8 text-center text-xs text-slate-500">Loading branding settings...</div>
         ) : (
@@ -169,8 +178,7 @@ export function SettingsPage() {
       )}
 
       {activeTab === 'security' && <MySecurityCard />}
-
-      {activeTab === 'billing' && isOwner && <BillingManagementPage />}
+      {activeTab === 'billing' && canManageBilling && <BillingManagementPage />}
     </div>
   );
 }

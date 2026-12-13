@@ -90,3 +90,77 @@ export interface StaffTableProps {
   onToggleStatus: (member: StaffMemberItem) => void;
 }
 
+
+export interface HrProfileItem {
+  user_id: string;
+  full_name: string;
+  email: string;
+  is_owner: number | boolean;
+  profile_id: string | null;
+  branch_id: string | null;
+  branch_name: string | null;
+  job_title: string | null;
+  employment_type: 'full_time' | 'part_time' | 'contract' | 'casual' | null;
+  pay_frequency: 'monthly' | 'daily' | null;
+  base_salary: string | number | null;
+  housing_allowance: string | number | null;
+  transport_allowance: string | number | null;
+  bank_name: string | null;
+  account_number: string | null;
+  account_name: string | null;
+  tax_id: string | null;
+  pension_pin: string | null;
+  apply_paye: number | boolean | null;
+  apply_pension: number | boolean | null;
+  hire_date: string | null;
+  employment_status: 'active' | 'on_leave' | 'suspended' | 'terminated';
+}
+
+export interface LeaveRequestItem {
+  id: string;
+  user_id: string;
+  staff_name: string;
+  branch_name: string | null;
+  leave_type: 'annual' | 'sick' | 'casual' | 'maternity' | 'unpaid';
+  start_date: string;
+  end_date: string;
+  days_count: string | number;
+  reason: string | null;
+  status: 'pending' | 'approved' | 'rejected';
+  created_at: string;
+}
+
+export interface PayrollRunItem {
+  id: string;
+  branch_id: string | null;
+  branch_name: string | null;
+  period_label: string;
+  pay_date: string;
+  payment_account_code: string;
+  status: 'draft' | 'paid';
+  total_gross: string | number;
+  total_paye: string | number;
+  total_employee_pension: string | number;
+  total_employer_pension: string | number;
+  total_other_deductions: string | number;
+  total_net: string | number;
+  journal_entry_id: string | null;
+  paid_at: string | null;
+}
+
+export interface HrOverviewResponse {
+  can_manage_hr: boolean;
+  profiles: HrProfileItem[];
+  leaves: LeaveRequestItem[];
+  payroll_runs: PayrollRunItem[];
+}
+
+
+export interface StaffTableProps {
+  staff: StaffMemberItem[];
+  onResetPin: (member: StaffMemberItem) => void;
+  onToggleStatus: (member: StaffMemberItem) => void;
+  onAssignRole: (member: StaffMemberItem) => void;
+}
+
+

@@ -1,4 +1,5 @@
-import { BrowserRouter, Navigate, Route, Routes, useSearchParams } from 'react-router-dom';
+import { BrowserRouter, Navigate, Route, Routes, useLocation, useSearchParams } from 'react-router-dom';
+import { POS_LOCK_STORAGE_KEY } from './pages/pos/SwitchCashierModal';
 import { AuthProvider, useAuth } from './core/auth/AuthContext';
 import { AcceptInvitePage } from './pages/auth/AcceptInvitePage';
 import { LoginPage } from './pages/auth/LoginPage';
@@ -26,6 +27,7 @@ import { SuppliersPage } from './pages/contacts/SuppliersPage';
 import { ProjectsPage } from './pages/creative/ProjectsPage';
 import { ClientProjectTrackerPage } from './pages/creative/ClientProjectTrackerPage';
 import { LandingPage } from './pages/public/LandingPage';
+import { RequirePermission } from './pages/auth/RequirePermission';
 
 function OnboardingRouteGuard() {
   const { me } = useAuth();
@@ -45,6 +47,7 @@ function OnboardingRouteGuard() {
 
 function AppRoutes() {
   const { loading, me } = useAuth();
+  const location = useLocation();
 
   if (loading) {
     return (
@@ -55,6 +58,16 @@ function AppRoutes() {
   }
 
   const hasBusiness = (me?.businesses?.length ?? 0) > 0;
+  const isPosLocked = Boolean(me) && hasBusiness && localStorage.getItem(POS_LOCK_STORAGE_KEY) === '1';
+
+  if (
+    isPosLocked &&
+    location.pathname !== '/dashboard/pos' &&
+    !location.pathname.startsWith('/track/') &&
+    !location.pathname.startsWith('/auth/accept-invite')
+  ) {
+    return <Navigate to="/dashboard/pos" replace />;
+  }
 
   return (
     <Routes>
@@ -66,7 +79,18 @@ function AppRoutes() {
 
       <Route path="/onboarding" element={<OnboardingRouteGuard />} />
 
-      <Route path="/billing" element={me ? <PlanCheckoutPage /> : <Navigate to="/auth/login" replace />} />
+      <Route
+        path="/billing"
+        element={
+          me ? (
+            <RequirePermission anyOf={['billing.manage']}>
+              <PlanCheckoutPage />
+            </RequirePermission>
+          ) : (
+            <Navigate to="/auth/login" replace />
+          )
+        }
+      />
       <Route path="/billing/callback" element={<BillingCallbackPage />} />
       <Route path="/track/:token" element={<ClientProjectTrackerPage />} />
 
@@ -75,19 +99,19 @@ function AppRoutes() {
         element={!me ? <Navigate to="/auth/login" replace /> : !hasBusiness ? <Navigate to="/onboarding" replace /> : <WorkspaceLayout />}
       >
         <Route index element={<DashboardHomePage />} />
-        <Route path="pos" element={<PosTerminalPage />} />
-        <Route path="sales" element={<SalesHistoryPage />} />
-        <Route path="catalog" element={<CatalogPage />} />
-        <Route path="batches" element={<BatchExpiryPage />} />
-        <Route path="transfers" element={<StockTransfersPage />} />
-        <Route path="staff" element={<StaffManagementPage />} />
-        <Route path="audit" element={<ActivityLogsPage />} />
-        <Route path="accounting" element={<AccountingPage />} />
-        <Route path="farm-cycles" element={<FarmCyclesPage />} />
-        <Route path="projects" element={<ProjectsPage />} />
-        <Route path="customers" element={<CustomersPage />} />
-        <Route path="suppliers" element={<SuppliersPage />} />
-        <Route path="billing" element={<BillingManagementPage />} />
+        <Route path="pos" element={<RequirePermission anyOf={['pos.sell']}><PosTerminalPage /></RequirePermission>} />
+        <Route path="sales" element={<RequirePermission anyOf={['sales.view', 'pos.sell']}><SalesHistoryPage /></RequirePermission>} />
+        <Route path="catalog" element={<RequirePermission anyOf={['catalog.manage', 'inventory.restock']}><CatalogPage /></RequirePermission>} />
+        <Route path="batches" element={<RequirePermission anyOf={['batches.manage']}><BatchExpiryPage /></RequirePermission>} />
+        <Route path="transfers" element={<RequirePermission anyOf={['transfers.manage']}><StockTransfersPage /></RequirePermission>} />
+        <Route path="staff" element={<RequirePermission anyOf={['staff.manage']}><StaffManagementPage /></RequirePermission>} />
+        <Route path="audit" element={<RequirePermission anyOf={['audit.view']}><ActivityLogsPage /></RequirePermission>} />
+        <Route path="accounting" element={<RequirePermission anyOf={['accounting.view']}><AccountingPage /></RequirePermission>} />
+        <Route path="farm-cycles" element={<RequirePermission anyOf={['farm.manage']}><FarmCyclesPage /></RequirePermission>} />
+        <Route path="projects" element={<RequirePermission anyOf={['projects.manage']}><ProjectsPage /></RequirePermission>} />
+        <Route path="customers" element={<RequirePermission anyOf={['contacts.manage', 'pos.sell']}><CustomersPage /></RequirePermission>} />
+        <Route path="suppliers" element={<RequirePermission anyOf={['contacts.manage', 'inventory.restock']}><SuppliersPage /></RequirePermission>} />
+        <Route path="billing" element={<RequirePermission anyOf={['billing.manage']}><BillingManagementPage /></RequirePermission>} />
         <Route path="settings" element={<SettingsPage />} />
 
         <Route path="*" element={<Navigate to="/dashboard" replace />} />

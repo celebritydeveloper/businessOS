@@ -25,8 +25,9 @@ export function WorkspaceSidebar({
   const isOwner = Boolean(me?.user.is_owner);
   const branchPerms = activeBranch?.permissions || [];
   const can = (perm: string) => isOwner || branchPerms.includes('*') || branchPerms.includes(perm);
-  const isManager = isOwner || can('staff.manage') || can('reports.view') || can('accounting.view');
-  const isTerminalUnlocked = isManager || Boolean(getTerminalToken());
+  const isManager = isOwner || can('staff.manage') || can('reports.view') || can('accounting.view') || can('dashboard.view');
+  const isTerminalUnlocked = isManager || can('pos.sell') || Boolean(getTerminalToken());
+
 
 
   const capabilities = getIndustryCapabilities(activeBusiness?.industry_type);
@@ -37,20 +38,23 @@ export function WorkspaceSidebar({
     ...(can('pos.sell') && isTerminalUnlocked ? [{ id: 'pos', label: 'POS Terminal', path: '/dashboard/pos', icon: ShoppingCart, section: 'core' as const }] : []),
     ...(can('catalog.manage') || can('inventory.restock') ? [{ id: 'catalog', label: 'Catalog & Stock', path: '/dashboard/catalog', icon: Package, section: 'core' as const }] : []),
     ...(hasMultipleBranches && can('transfers.manage') ? [{ id: 'transfers', label: 'Stock Transfers', path: '/dashboard/transfers', icon: ArrowLeftRight, section: 'core' as const }] : []),
-    ...(can('pos.sell') && isTerminalUnlocked ? [{ id: 'sales', label: 'Sales & Receipts', path: '/dashboard/sales', icon: Receipt, section: 'core' as const }] : []),
+    ...((can('sales.view') || can('pos.sell')) && isTerminalUnlocked ? [{ id: 'sales', label: 'Sales & Receipts', path: '/dashboard/sales', icon: Receipt, section: 'core' as const }] : []),
     ...(can('contacts.manage')
-      ? [{ id: 'customers', label: 'Customers', path: '/dashboard/customers', icon: UserCheck, section: 'contacts' as const },
+      ? [
+          { id: 'customers', label: 'Customers', path: '/dashboard/customers', icon: UserCheck, section: 'contacts' as const },
           { id: 'suppliers', label: 'Suppliers', path: '/dashboard/suppliers', icon: Truck, section: 'contacts' as const },
-       ] : []),
+        ]
+      : []),
     ...(capabilities.supportsFarmCycles && can('farm.manage') ? [{ id: 'farm-cycles', label: 'Farm Cycles', path: '/dashboard/farm-cycles', icon: Sprout, section: 'industry' as const }] : []),
     ...(capabilities.supportsProjects && can('projects.manage') ? [{ id: 'projects', label: 'Projects & Retainers', path: '/dashboard/projects', icon: Briefcase, section: 'industry' as const }] : []),
     ...(capabilities.supportsBatchExpiry && can('batches.manage') ? [{ id: 'batches', label: 'Batch & Expiry', path: '/dashboard/batches', icon: Pill, section: 'industry' as const }] : []),
-    ...(can('staff.manage') ? [{ id: 'staff', label: 'Staff & PINs', path: '/dashboard/staff', icon: Users, section: 'admin' as const }] : []),
+    ...(can('staff.manage') ? [{ id: 'staff', label: 'Staff, HR & Payroll', path: '/dashboard/staff', icon: Users, section: 'admin' as const }] : []),
     ...(can('audit.view') ? [{ id: 'audit', label: 'Activity Logs', path: '/dashboard/audit', icon: Activity, section: 'admin' as const }] : []),
     ...(can('accounting.view') ? [{ id: 'accounting', label: 'Accounting & P&L', path: '/dashboard/accounting', icon: BookOpen, section: 'admin' as const }] : []),
     { id: 'settings', label: 'Settings', path: '/dashboard/settings', icon: Settings, section: 'admin' },
     ...(can('billing.manage') ? [{ id: 'billing', label: 'Billing & Plan', path: '/dashboard/billing', icon: CreditCard, section: 'admin' as const }] : []),
   ];
+
 
   const sections: Array<{ key: SidebarNavItem['section']; label: string }> = [
     { key: 'core', label: 'Core Operations' },

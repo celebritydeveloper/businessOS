@@ -28,10 +28,21 @@ export function PosTerminalPage() {
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [receipt, setReceipt] = useState<CompletedReceiptData | null>(null);
-  const [switchCashierOpen, setSwitchCashierOpen] = useState(true);
+  // 1. Initialize from storage (default to locked if storage has '1' or on initial open)
+  const [switchCashierOpen, setSwitchCashierOpen] = useState<boolean>(() => {
+    return localStorage.getItem(POS_LOCK_STORAGE_KEY) !== '0';
+  });
   const can = (perm: string) => isOwner || branchPerms.includes('*') || branchPerms.includes(perm);
   const isManager = isOwner || can('staff.manage') || can('reports.view') || can('accounting.view');
   const isTerminalUnlocked = isManager || Boolean(getTerminalToken());
+
+
+
+  // Helper to explicitly lock the terminal and persist to storage
+  const handleLockTerminal = useCallback(() => {
+    localStorage.setItem(POS_LOCK_STORAGE_KEY, '1');
+    setSwitchCashierOpen(true);
+  }, []);
 
 
 
@@ -58,7 +69,17 @@ export function PosTerminalPage() {
 
 
   useEffect(() => {
-    if (switchCashierOpen) return;
+    if (switchCashierOpen) {
+      window.history.pushState({ posLocked: true }, '', window.location.href);
+
+      const handlePopState = () => {
+        window.history.pushState({ posLocked: true }, '', window.location.href);
+        toast.warning('Unlock the POS register before leaving this screen.', 'Register Locked');
+      };
+
+      window.addEventListener('popstate', handlePopState);
+      return () => window.removeEventListener('popstate', handlePopState);
+    }
 
     let timer: ReturnType<typeof setTimeout>;
     const lockAfterIdle = () => {
@@ -81,6 +102,10 @@ export function PosTerminalPage() {
       events.forEach((ev) => window.removeEventListener(ev, resetTimer));
     };
   }, [switchCashierOpen]);
+
+
+
+  
 
 
   const filteredItems = useMemo(() => {
@@ -229,7 +254,7 @@ export function PosTerminalPage() {
         <div className="text-xs text-slate-600">
           Active Cashier: <strong className="text-slate-900">{me?.user.full_name}</strong> &bull; {activeBranch.name}
         </div>
-        <Button type="button" variant="secondary" onClick={() => setSwitchCashierOpen(true)}>
+        <Button type="button" variant="secondary" onClick={handleLockTerminal}>
           <KeyRound className="w-4 h-4" /> Switch Cashier
         </Button>
       </div>
@@ -280,7 +305,10 @@ export function PosTerminalPage() {
         branchId={activeBranch.id}
         businessName={activeBusiness.name}
         branchName={activeBranch.name}
-        onUnlocked={() => setSwitchCashierOpen(false)}
+        onUnlocked={() => {
+          localStorage.setItem(POS_LOCK_STORAGE_KEY, '0');
+          setSwitchCashierOpen(false);
+        }}
       />
 
     </div>
